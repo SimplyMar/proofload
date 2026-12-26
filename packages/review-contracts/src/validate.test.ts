@@ -64,6 +64,11 @@ describe('validateReview', () => {
     ['an unknown component', { affectedComponentIds: ['redis'] }, /unknown component/],
     ['an invented measurement', { explanation: 'It handles 8,250 reads.' }, /"8,250"/],
     ['the wrong unit', { explanation: 'It is 551% busy.' }, /"551%"/],
+    [
+      'a measurement that matches only a count',
+      { explanation: 'It takes 10,000 ms.' },
+      /"10,000 ms"/,
+    ],
     ['an invented small measurement', { explanation: 'Reads take 7 ms.' }, /"7 ms"/],
   ])('removes a finding with %s', (_name, change, reason) => {
     const { review, removed } = check(change);

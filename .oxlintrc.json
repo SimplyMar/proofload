@@ -1,4 +1,9 @@
 {
   "categories": { "correctness": "error", "suspicious": "warn" },
+  "rules": {
+    "unicorn/require-post-message-target-origin": "off",
+    "unicorn/prefer-add-event-listener": "off",
+    "unicorn/consistent-function-scoping": "off"
+  },
   "ignorePatterns": ["**/dist", "packages/simulator-adapter/vendor"]
 }

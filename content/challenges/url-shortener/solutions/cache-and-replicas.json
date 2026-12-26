@@ -34,13 +34,13 @@
         "id": "lb",
         "kind": "load_balancer",
         "label": "Load balancer",
-        "pos": [240, 160]
+        "pos": [270, 160]
       },
       {
         "id": "api",
         "kind": "service",
         "label": "Link service",
-        "pos": [480, 160],
+        "pos": [540, 160],
         "params": {
           "instances": 8,
           "concurrency": 32,
@@ -51,7 +51,7 @@
         "id": "cache",
         "kind": "cache",
         "label": "Link cache",
-        "pos": [740, 40],
+        "pos": [830, 40],
         "params": {
           "instances": 2,
           "mode": "fixed",
@@ -62,7 +62,7 @@
         "id": "db",
         "kind": "database",
         "label": "Link database",
-        "pos": [740, 280],
+        "pos": [830, 280],
         "params": {
           "replicas": 2,
           "connections": 20,

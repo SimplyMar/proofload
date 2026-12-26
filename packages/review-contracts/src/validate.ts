@@ -48,8 +48,11 @@ function closeEnough(claimed: number, known: number): boolean {
 function inventedNumber(text: string, known: Quantity[]): string | null {
   for (const claim of findQuantities(text)) {
     if (!claim.unit && Number.isInteger(claim.value) && claim.value < 10) continue;
+    // "551 ms" must match a time. A count that happens to be 551 does not support it.
     const supported = known.some(
-      (k) => (!claim.unit || !k.unit || claim.unit === k.unit) && closeEnough(claim.value, k.value),
+      (k) =>
+        (claim.unit === k.unit || !claim.unit || (claim.unit === '/s' && !k.unit)) &&
+        closeEnough(claim.value, k.value),
     );
     if (!supported) return claim.text;
   }

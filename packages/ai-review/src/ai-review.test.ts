@@ -4,7 +4,8 @@ import type { ReviewResponse } from '@proofload/review-contracts';
 import { challengeSchema, rubricSchema, type ChallengePackage } from '@proofload/challenge-schema';
 import challenge from '../../../content/challenges/url-shortener/challenge.json' with { type: 'json' };
 import rubric from '../../../content/challenges/url-shortener/rubric.json' with { type: 'json' };
-import { buildPrompt, createAnthropicProvider, reviewDesign, type ReviewInput } from './index.ts';
+import { createAnthropicProvider } from './anthropic.ts';
+import { buildPrompt, reviewDesign, type ReviewInput } from './index.ts';
 
 const pack = {
   challenge: challengeSchema.parse(challenge),

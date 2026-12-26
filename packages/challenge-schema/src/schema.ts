@@ -32,6 +32,8 @@ export const editableParamSchema = z.strictObject({
   help: text(240),
   min: z.number().int(),
   max: z.number().int(),
+  /** Value of a newly added component. Defaults to `min`. */
+  initial: z.number().int().optional(),
 });
 
 export const allowedComponentSchema = z.strictObject({

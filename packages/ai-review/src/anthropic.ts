@@ -1,16 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { reviewResponseSchema } from '@proofload/review-contracts';
+import { ANTHROPIC } from './anthropic-info.ts';
 import { ReviewError, type ReviewProvider } from './provider.ts';
-
-export const ANTHROPIC = {
-  id: 'anthropic',
-  name: 'Anthropic',
-  model: 'claude-opus-5-6',
-  host: 'api.anthropic.com',
-  privacyUrl: 'https://privacy.claude.com/',
-  keysUrl: 'https://platform.claude.com/settings/keys',
-} as const;
 
 function toReviewError(error: unknown): ReviewError {
   if (error instanceof ReviewError) return error;

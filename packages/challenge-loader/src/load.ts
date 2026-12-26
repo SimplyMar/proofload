@@ -116,6 +116,9 @@ export function loadChallenge(files: Record<string, unknown>): LoadResult {
       if (e.min > e.max) report('challenge.json', [...path, 'min'], 'is larger than max');
       const problem = paramProblem(c.kind, e.param, e.min) ?? paramProblem(c.kind, e.param, e.max);
       if (problem) report('challenge.json', [...path, 'param'], problem);
+      if (e.initial !== undefined && (e.initial < e.min || e.initial > e.max)) {
+        report('challenge.json', [...path, 'initial'], 'is outside min and max');
+      }
     });
   });
   checkDesign('challenge.json', ['start'], challenge.start);
