@@ -1,0 +1,15 @@
+{
+  "name": "@proofload/persistence",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@proofload/domain": "workspace:*",
+    "@proofload/evaluator": "workspace:*",
+    "@proofload/review-contracts": "workspace:*",
+    "idb": "8.0.4"
+  }
+}

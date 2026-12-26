@@ -1,0 +1,110 @@
+import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import {
+  designDocumentSchema,
+  type DesignDocument,
+  type SimulationEvidence,
+} from '@proofload/domain';
+import type { Outcome, RuleResult } from '@proofload/evaluator';
+import type { ReviewReport } from '@proofload/review-contracts';
+
+export interface TestResult {
+  designHash: string;
+  challengeVersion: string;
+  rules: RuleResult[];
+  runs: SimulationEvidence[];
+  outcome: Outcome;
+}
+
+/** The learner's current work on one challenge. */
+export interface Draft {
+  challengeId: string;
+  schemaVersion: 1;
+  document: DesignDocument;
+  prediction?: string;
+  answers: Record<string, string>;
+  hintsShown: number;
+  solutionsUnlocked: boolean;
+  result?: TestResult;
+  review?: ReviewReport;
+}
+
+/** A finished test. Never changed afterwards, so history stays true when challenges change. */
+export interface Attempt extends TestResult {
+  id: string;
+  challengeId: string;
+  createdAt: string;
+  document: DesignDocument;
+}
+
+interface Schema extends DBSchema {
+  drafts: { key: string; value: Draft };
+  attempts: { key: string; value: Attempt; indexes: { byChallenge: string } };
+}
+
+const NAME = 'proofload';
+const VERSION = 1;
+const MAX_ATTEMPTS = 30;
+
+export class Store {
+  readonly #db: Promise<IDBPDatabase<Schema>>;
+
+  constructor(name = NAME) {
+    this.#db = openDB<Schema>(name, VERSION, {
+      // Add one step per version, and never edit an old step.
+      upgrade(db, oldVersion) {
+        if (oldVersion < 1) {
+          db.createObjectStore('drafts', { keyPath: 'challengeId' });
+          db.createObjectStore('attempts', { keyPath: 'id' }).createIndex(
+            'byChallenge',
+            'challengeId',
+          );
+        }
+      },
+      blocking: (_current, _blocked, event) => (event.target as IDBDatabase).close(),
+    });
+    // Callers see the failure when they use the store. This avoids an unhandled rejection.
+    this.#db.catch(() => {});
+  }
+
+  /** Returns nothing if the saved draft can no longer be read safely. */
+  async loadDraft(challengeId: string): Promise<Draft | undefined> {
+    const draft = await (await this.#db).get('drafts', challengeId);
+    if (draft?.schemaVersion !== 1) return undefined;
+    return designDocumentSchema.safeParse(draft.document).success ? draft : undefined;
+  }
+
+  async saveDraft(draft: Draft): Promise<void> {
+    await (await this.#db).put('drafts', draft);
+  }
+
+  /** Newest first. */
+  async listAttempts(challengeId: string): Promise<Attempt[]> {
+    const all = await (await this.#db).getAllFromIndex('attempts', 'byChallenge', challengeId);
+    return all.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async addAttempt(attempt: Attempt): Promise<void> {
+    const db = await this.#db;
+    // The chart data is large and only needed for the current result.
+    const slim = { ...attempt, runs: attempt.runs.map((r) => ({ ...r, frames: [] })) };
+    await db.put('attempts', slim);
+    const old = (await this.listAttempts(attempt.challengeId)).slice(MAX_ATTEMPTS);
+    await Promise.all(old.map((a) => db.delete('attempts', a.id)));
+  }
+
+  /** Everything saved in this browser, for the learner to keep. */
+  async exportAll(): Promise<{ exportedAt: string; drafts: Draft[]; attempts: Attempt[] }> {
+    const db = await this.#db;
+    const [drafts, attempts] = await Promise.all([db.getAll('drafts'), db.getAll('attempts')]);
+    return { exportedAt: new Date().toISOString(), drafts, attempts };
+  }
+
+  async deleteAll(): Promise<void> {
+    const tx = (await this.#db).transaction(['drafts', 'attempts'], 'readwrite');
+    await Promise.all([
+      tx.objectStore('drafts').clear(),
+      tx.objectStore('attempts').clear(),
+      tx.done,
+    ]);
+  }
+}
