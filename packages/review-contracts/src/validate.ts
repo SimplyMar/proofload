@@ -1,0 +1,146 @@
+import type { EvidenceItem } from '@proofload/domain';
+import type { ReviewResponse } from './schema.ts';
+
+export interface ReviewContext {
+  evidence: EvidenceItem[];
+  componentIds: string[];
+  /** Other text the reviewer was given, such as the brief. Numbers in it may be repeated. */
+  contextText: string;
+}
+export interface RemovedStatement {
+  where: string;
+  reason: string;
+}
+
+const NUMBER =
+  /(?<![\w.])(\d[\d,]*(?:\.\d+)?)(?:\s*(%|percent|ms\b|milliseconds?|seconds?|s\b|\/s|x\b|×))?/gi;
+
+interface Quantity {
+  value: number;
+  unit: string;
+  text: string;
+}
+const normalUnit = (unit = ''): string => {
+  const u = unit.toLowerCase();
+  if (u === 'percent') return '%';
+  if (u.startsWith('millisecond')) return 'ms';
+  return u.startsWith('second') ? 's' : u;
+};
+export const findQuantities = (text: string): Quantity[] =>
+  [...text.matchAll(NUMBER)].map((m) => ({
+    value: Number(m[1].replaceAll(',', '')),
+    unit: normalUnit(m[2]),
+    text: m[0].trim(),
+  }));
+
+/** Allows normal rounding: 64.4% may be written as 64%, and 6,667 as 6,700. */
+function closeEnough(claimed: number, known: number): boolean {
+  if (claimed === known) return true;
+  const digits = String(claimed).split('.')[1]?.length ?? 0;
+  if (Math.abs(claimed - known) <= 0.5 * 10 ** -digits) return true;
+  return known >= 1000 && Math.abs(claimed - known) / known <= 0.01;
+}
+
+/**
+ * Finds a measurement the reviewer made up. Whole numbers below ten with no unit are allowed,
+ * because they usually count things ("two replicas").
+ */
+function inventedNumber(text: string, known: Quantity[]): string | null {
+  for (const claim of findQuantities(text)) {
+    if (!claim.unit && Number.isInteger(claim.value) && claim.value < 10) continue;
+    const supported = known.some(
+      (k) => (!claim.unit || !k.unit || claim.unit === k.unit) && closeEnough(claim.value, k.value),
+    );
+    if (!supported) return claim.text;
+  }
+  return null;
+}
+
+/**
+ * Removes every statement that is not supported by the evidence we sent. This is the boundary
+ * between what the AI says and what the learner sees as fact.
+ */
+export function validateReview(
+  response: ReviewResponse,
+  { evidence, componentIds, contextText }: ReviewContext,
+): { review: ReviewResponse; removed: RemovedStatement[] } {
+  const byId = new Map(evidence.map((e) => [e.id, e]));
+  const known = [
+    ...evidence.flatMap((e) => [
+      ...findQuantities(e.text),
+      ...(e.value === undefined ? [] : [{ value: e.value, unit: e.unit ?? '', text: '' }]),
+    ]),
+    ...findQuantities(contextText),
+  ];
+  const removed: RemovedStatement[] = [];
+
+  const problem = (refs: string[], text: string): string | null => {
+    if (refs.length === 0) return 'cites no evidence';
+    const unknown = refs.find((r) => !byId.has(r));
+    if (unknown) return `cites unknown evidence "${unknown}"`;
+    // The rubric says what to look for. It is not proof of anything the learner did.
+    if (refs.every((r) => byId.get(r)?.kind === 'rubric_item')) return 'cites only the rubric';
+    const invented = inventedNumber(text, known);
+    return invented ? `states "${invented}", which is not in the evidence` : null;
+  };
+  const keep = (where: string, reason: string | null): boolean => {
+    if (reason) removed.push({ where, reason });
+    return reason === null;
+  };
+
+  const strengths = response.strengths.filter((s, i) =>
+    keep(`strengths[${i}]`, problem(s.evidenceRefs, `${s.title} ${s.explanation}`)),
+  );
+
+  const findings = response.findings
+    .filter((f, i) => {
+      const unknown = f.affectedComponentIds.find((id) => !componentIds.includes(id));
+      const reason = unknown
+        ? `names unknown component "${unknown}"`
+        : problem(f.evidenceRefs, `${f.title} ${f.explanation} ${f.tradeoff ?? ''}`);
+      return keep(`findings[${i}]`, reason);
+    })
+    .map((f) => {
+      // "Critical" means a requirement failed, so it needs a failed check to back it.
+      const backed = f.evidenceRefs.some((r) => byId.get(r)?.status === 'fail');
+      return f.severity === 'critical' && !backed ? { ...f, severity: 'medium' as const } : f;
+    });
+
+  const seen = new Set<string>();
+  const rubricAssessments = response.rubricAssessments.filter((a, i) => {
+    const where = `rubricAssessments[${i}]`;
+    if (byId.get(`rubric:${a.rubricItemId}`)?.kind !== 'rubric_item') {
+      return keep(where, `assesses unknown rubric item "${a.rubricItemId}"`);
+    }
+    if (seen.has(a.rubricItemId)) return keep(where, 'assesses the same rubric item twice');
+    seen.add(a.rubricItemId);
+    const unknown = a.evidenceRefs.find((r) => !byId.has(r));
+    if (unknown) return keep(where, `cites unknown evidence "${unknown}"`);
+    const invented = inventedNumber(a.explanation, known);
+    return keep(where, invented ? `states "${invented}", which is not in the evidence` : null);
+  });
+
+  const cleanText = (where: string, text: string | null): string | null => {
+    if (!text) return null;
+    const invented = inventedNumber(text, known);
+    return keep(where, invented ? `states "${invented}", which is not in the evidence` : null)
+      ? text
+      : null;
+  };
+
+  return {
+    review: {
+      summary: cleanText('summary', response.summary) ?? '',
+      strengths,
+      findings: findings.toSorted((a, b) => severityRank(a.severity) - severityRank(b.severity)),
+      rubricAssessments,
+      // Suggestions may propose new values ("try 6 replicas"), so numbers are not checked here.
+      nextExperiment: response.nextExperiment,
+      nextQuestion: response.nextQuestion,
+    },
+    removed,
+  };
+}
+
+const severityRank = (severity: string): number =>
+  ['critical', 'high', 'medium', 'low'].indexOf(severity);

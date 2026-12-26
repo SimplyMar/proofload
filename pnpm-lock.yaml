@@ -69,6 +69,15 @@ importers:
         specifier: workspace:*
         version: link:../simulator-adapter
 
+  packages/review-contracts:
+    dependencies:
+      '@proofload/domain':
+        specifier: workspace:*
+        version: link:../domain
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   packages/simulator-adapter:
     dependencies:
       '@proofload/challenge-schema':
