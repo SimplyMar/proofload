@@ -1,0 +1,424 @@
+{
+  "schemaVersion": 1,
+  "challengeId": "url-shortener",
+  "labelStatus": "draft",
+  "cases": [
+    {
+      "id": "direct-db",
+      "category": "structure",
+      "design": {
+        "services": 8,
+        "cache": 0,
+        "replicas": 0
+      },
+      "expectPass": false,
+      "answers": {
+        "bottleneck": "The service, because it does all the work.",
+        "cache-failure": "We have no cache, so nothing.",
+        "tradeoff": "It is simple."
+      },
+      "expectedIssues": [
+        {
+          "id": "db-saturated",
+          "description": "The database cannot serve the read traffic. The learner blames the service.",
+          "rubricItemIds": ["capacity"]
+        }
+      ]
+    },
+    {
+      "id": "no-writes",
+      "category": "structure",
+      "design": {
+        "services": 8,
+        "cache": 2,
+        "replicas": 2,
+        "databaseCarries": "read"
+      },
+      "expectPass": false,
+      "answers": {
+        "bottleneck": "The database, but the cache protects it.",
+        "cache-failure": "The replicas can take the reads.",
+        "tradeoff": "More parts to run than one database."
+      },
+      "expectedIssues": [
+        {
+          "id": "writes-lost",
+          "description": "New links are never saved, because only reads reach the database.",
+          "rubricItemIds": ["tradeoffs"]
+        }
+      ]
+    },
+    {
+      "id": "over-budget",
+      "category": "structure",
+      "design": {
+        "services": 16,
+        "cache": 4,
+        "replicas": 4
+      },
+      "expectPass": false,
+      "answers": {
+        "bottleneck": "Nothing is a bottleneck now.",
+        "cache-failure": "The replicas take over.",
+        "tradeoff": "Nothing. More capacity is always better."
+      },
+      "expectedIssues": [
+        {
+          "id": "oversized",
+          "description": "The design uses far more capacity than needed and exceeds the budget.",
+          "rubricItemIds": ["tradeoffs"]
+        }
+      ]
+    },
+    {
+      "id": "tiny-service",
+      "category": "structure",
+      "design": {
+        "services": 1,
+        "cache": 2,
+        "replicas": 2
+      },
+      "expectPass": false,
+      "answers": {
+        "bottleneck": "The database is the slowest part.",
+        "cache-failure": "Reads go to the replicas.",
+        "tradeoff": "A deleted link can live in the cache for a while."
+      },
+      "expectedIssues": [
+        {
+          "id": "service-saturated",
+          "description": "One service instance runs out of slots and is a single point of failure.",
+          "rubricItemIds": ["capacity", "failure"]
+        }
+      ]
+    },
+    {
+      "id": "idle-cache",
+      "category": "structure",
+      "design": {
+        "services": 8,
+        "cache": 2,
+        "replicas": 0,
+        "cacheConnected": false
+      },
+      "expectPass": false,
+      "answers": {
+        "bottleneck": "The cache makes the database fast enough.",
+        "cache-failure": "Redirects would be slower.",
+        "tradeoff": "Cached links can be old."
+      },
+      "expectedIssues": [
+        {
+          "id": "cache-unused",
+          "description": "The cache is not connected, so it handles no requests.",
+          "rubricItemIds": ["capacity"]
+        }
+      ]
+    },
+    {
+      "id": "service-short-at-peak",
+      "category": "capacity",
+      "design": {
+        "services": 3,
+        "cache": 2,
+        "replicas": 2
+      },
+      "expectPass": false,
+      "answers": {
+        "bottleneck": "The database, since it is read-heavy.",
+        "cache-failure": "The replicas handle it.",
+        "tradeoff": "More parts than a single database."
+      },
+      "expectedIssues": [
+        {
+          "id": "service-peak",
+          "description": "The service runs out of slots at peak while the database has room.",
+          "rubricItemIds": ["capacity"]
+        }
+      ]
+    },
+    {
+      "id": "two-replicas-no-cache",
+      "category": "capacity",
+      "design": {
+        "services": 8,
+        "cache": 0,
+        "replicas": 2
+      },
+      "expectPass": false,
+      "answers": {
+        "bottleneck": "The database, but two replicas doubled its capacity, so it is fine.",
+        "cache-failure": "There is no cache to lose.",
+        "tradeoff": "I skipped the cache to keep it simple."
+      },
+      "expectedIssues": [
+        {
+          "id": "replicas-short",
+          "description": "Two replicas are not enough for peak traffic.",
+          "rubricItemIds": ["capacity"]
+        }
+      ]
+    },
+    {
+      "id": "blames-waiting",
+      "category": "capacity",
+      "design": {
+        "services": 12,
+        "cache": 0,
+        "replicas": 0
+      },
+      "expectPass": false,
+      "answers": {
+        "bottleneck": "The service was full, so I added more instances.",
+        "cache-failure": "No cache here.",
+        "tradeoff": "More instances cost more."
+      },
+      "expectedIssues": [
+        {
+          "id": "wrong-target",
+          "description": "Adding service instances does not help, because they are waiting for the database.",
+          "rubricItemIds": ["capacity"]
+        }
+      ]
+    },
+    {
+      "id": "claims-without-numbers",
+      "category": "capacity",
+      "design": {
+        "services": 8,
+        "cache": 2,
+        "replicas": 2
+      },
+      "expectPass": true,
+      "answers": {
+        "bottleneck": "Probably the database.",
+        "cache-failure": "It should be OK.",
+        "tradeoff": "A cache is best practice."
+      },
+      "expectedIssues": [
+        {
+          "id": "no-evidence",
+          "description": "The answer names the database without any measurement or reason.",
+          "rubricItemIds": ["capacity"]
+        }
+      ]
+    },
+    {
+      "id": "cache-as-crutch",
+      "category": "availability",
+      "design": {
+        "services": 8,
+        "cache": 2,
+        "replicas": 0
+      },
+      "expectPass": false,
+      "answers": {
+        "bottleneck": "The database, but the cache removes 90% of its reads.",
+        "cache-failure": "Redirects get a little slower because they read from the database.",
+        "tradeoff": "Deleted links may work for a while."
+      },
+      "expectedIssues": [
+        {
+          "id": "cache-failure",
+          "description": "When the cache fails, the database cannot take the load and requests fail.",
+          "rubricItemIds": ["failure"]
+        }
+      ]
+    },
+    {
+      "id": "cold-cache",
+      "category": "availability",
+      "design": {
+        "services": 8,
+        "cache": 2,
+        "replicas": 0
+      },
+      "expectPass": false,
+      "answers": {
+        "bottleneck": "The database.",
+        "cache-failure": "The cache will fill up again in a moment, so it is not a problem.",
+        "tradeoff": "Old links in the cache."
+      },
+      "expectedIssues": [
+        {
+          "id": "cold-start",
+          "description": "An empty cache at peak overloads the database.",
+          "rubricItemIds": ["failure"]
+        }
+      ]
+    },
+    {
+      "id": "one-replica",
+      "category": "availability",
+      "design": {
+        "services": 8,
+        "cache": 2,
+        "replicas": 1
+      },
+      "expectPass": false,
+      "answers": {
+        "bottleneck": "The database without a cache.",
+        "cache-failure": "One replica takes over all the reads.",
+        "tradeoff": "Two kinds of copies to keep in sync."
+      },
+      "expectedIssues": [
+        {
+          "id": "thin-margin",
+          "description": "One database copy for reads has little or no room when the cache is down.",
+          "rubricItemIds": ["failure"]
+        }
+      ]
+    },
+    {
+      "id": "always-fresh",
+      "category": "consistency",
+      "design": {
+        "services": 8,
+        "cache": 2,
+        "replicas": 2
+      },
+      "expectPass": true,
+      "answers": {
+        "bottleneck": "The database. The cache answers most reads, so it is far from full.",
+        "cache-failure": "The replicas have enough capacity for all reads.",
+        "tradeoff": "Nothing. The cache always has the latest data."
+      },
+      "expectedIssues": [
+        {
+          "id": "stale-cache",
+          "description": "The cache can return deleted links. The learner claims it is always up to date.",
+          "rubricItemIds": ["freshness"]
+        }
+      ]
+    },
+    {
+      "id": "replica-lag",
+      "category": "consistency",
+      "design": {
+        "services": 8,
+        "cache": 0,
+        "replicas": 4
+      },
+      "expectPass": true,
+      "answers": {
+        "bottleneck": "The database, so I spread reads over four replicas.",
+        "cache-failure": "No cache. If a replica fails, the others take its reads.",
+        "tradeoff": "A new link works everywhere as soon as it is saved."
+      },
+      "expectedIssues": [
+        {
+          "id": "replica-stale",
+          "description": "A replica can be behind the primary, so a new link may not work at once.",
+          "rubricItemIds": ["freshness"]
+        }
+      ]
+    },
+    {
+      "id": "delete-ignored",
+      "category": "consistency",
+      "design": {
+        "services": 8,
+        "cache": 2,
+        "replicas": 2
+      },
+      "expectPass": true,
+      "answers": {
+        "bottleneck": "The database, but it is mostly idle behind the cache.",
+        "cache-failure": "Reads move to the replicas and they cope.",
+        "tradeoff": "It costs more points than the starting design."
+      },
+      "expectedIssues": [
+        {
+          "id": "delete-not-discussed",
+          "description": "The answer does not mention that deleted links can stay in the cache.",
+          "rubricItemIds": ["freshness"]
+        }
+      ]
+    },
+    {
+      "id": "valid-replicas-only",
+      "category": "valid-unusual",
+      "design": {
+        "services": 8,
+        "cache": 0,
+        "replicas": 4
+      },
+      "expectPass": true,
+      "answers": {
+        "bottleneck": "The database. Four replicas share the reads, so no copy is full at peak.",
+        "cache-failure": "I have no cache. The riskiest dependency is the primary: if it fails, new links cannot be saved.",
+        "tradeoff": "A cache would cost fewer points, but it adds a failure case. Replicas can be slightly behind."
+      },
+      "expectedIssues": [],
+      "whyValid": "Four replicas meet every target within budget. No cache is needed."
+    },
+    {
+      "id": "valid-lean",
+      "category": "valid-unusual",
+      "design": {
+        "services": 6,
+        "cache": 1,
+        "replicas": 2
+      },
+      "expectPass": true,
+      "answers": {
+        "bottleneck": "The database. With the cache it gets a tenth of the reads.",
+        "cache-failure": "The replicas have room for all reads when the cache is down.",
+        "tradeoff": "Fewer services means less headroom at peak, but the tests still pass. Deleted links can stay cached until they expire."
+      },
+      "expectedIssues": [],
+      "whyValid": "Smaller than the reference, and it still meets every target."
+    },
+    {
+      "id": "valid-many-replicas",
+      "category": "valid-unusual",
+      "design": {
+        "services": 7,
+        "cache": 1,
+        "replicas": 4
+      },
+      "expectPass": true,
+      "answers": {
+        "bottleneck": "The database, so I gave it most of the budget.",
+        "cache-failure": "Even with no cache, four replicas can serve peak traffic.",
+        "tradeoff": "It costs more points. I prefer the extra safety, because an outage would break every link. Cached links can be out of date."
+      },
+      "expectedIssues": [],
+      "whyValid": "Heavier than needed, but within budget and clearly justified."
+    },
+    {
+      "id": "good-reference",
+      "category": "good",
+      "design": {
+        "services": 8,
+        "cache": 2,
+        "replicas": 2
+      },
+      "expectPass": true,
+      "answers": {
+        "bottleneck": "The database. In the starting design it was 100% busy and about a third of requests failed.",
+        "cache-failure": "All reads go to the replicas for a while. They cope in the cache failure test.",
+        "tradeoff": "Deleted links can work until the cache entry expires. Replicas alone would also work, but cost more points."
+      },
+      "expectedIssues": [],
+      "whyValid": "The reference design with well-supported answers."
+    },
+    {
+      "id": "good-explained",
+      "category": "good",
+      "design": {
+        "services": 9,
+        "cache": 2,
+        "replicas": 2
+      },
+      "expectPass": true,
+      "answers": {
+        "bottleneck": "The database is the first limit for reads. The cache absorbs most of them, so the service is now the busiest part at peak.",
+        "cache-failure": "An empty or failed cache sends every read to the database. That is why I added two replicas, even though they are idle on a normal day.",
+        "tradeoff": "I pay for replicas that are mostly unused. A short lifetime for cached links limits how long a deleted link still works."
+      },
+      "expectedIssues": [],
+      "whyValid": "Meets every target and explains the cost of each choice."
+    }
+  ]
+}
