@@ -1,0 +1,214 @@
+import type { Challenge, ScenarioFile } from '@proofload/challenge-schema';
+import {
+  componentName,
+  stableStringify,
+  type Architecture,
+  type Component,
+} from '@proofload/domain';
+import { checkWithEngine } from '@proofload/simulator-adapter';
+import { designCost } from './cost.ts';
+
+export interface RuleResult {
+  ruleId: string;
+  title: string;
+  /** `fail` blocks a pass. `warn` is advice. */
+  status: 'pass' | 'warn' | 'fail';
+  message: string;
+  componentIds: string[];
+}
+
+interface Problem {
+  message: string;
+  componentIds?: string[];
+}
+interface Rule {
+  id: string;
+  title: string;
+  level: 'fail' | 'warn';
+  passed: string;
+  check: (challenge: Challenge, design: Architecture, scenario: ScenarioFile) => Problem[];
+}
+
+/** Everything a request of this type can reach from the users. */
+function reachable(design: Architecture, op: 'read' | 'write'): Set<string> {
+  const queue = design.nodes.filter((n) => n.kind === 'client').map((n) => n.id);
+  const seen = new Set(queue);
+  for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+    for (const edge of design.edges) {
+      const carries = !edge.on || edge.on === 'all' || edge.on === op;
+      if (edge.from === id && carries && !seen.has(edge.to)) {
+        seen.add(edge.to);
+        queue.push(edge.to);
+      }
+    }
+  }
+  return seen;
+}
+
+const allowedFor = (challenge: Challenge, node: Component) =>
+  challenge.components.find((c) => c.kind === node.kind);
+
+const reaches =
+  (op: 'read' | 'write', kind: string, message: string): Rule['check'] =>
+  (_challenge, design) => {
+    const ids = reachable(design, op);
+    return design.nodes.some((n) => n.kind === kind && ids.has(n.id)) ? [] : [{ message }];
+  };
+
+export const RULES: Rule[] = [
+  {
+    id: 'engine-valid',
+    title: 'The diagram can be simulated',
+    level: 'fail',
+    passed: 'Every connection is valid.',
+    check: (_challenge, design, scenario) =>
+      checkWithEngine(design, scenario).map((i) => ({
+        message: i.message,
+        ...(i.componentId ? { componentIds: [i.componentId] } : {}),
+      })),
+  },
+  {
+    id: 'allowed-components',
+    title: 'Only the available components are used',
+    level: 'fail',
+    passed: 'Every component is available in this challenge.',
+    check: (challenge, design) => {
+      const problems: Problem[] = design.nodes
+        .filter((n) => !allowedFor(challenge, n))
+        .map((n) => ({
+          message: `${componentName(n)} is not available in this challenge.`,
+          componentIds: [n.id],
+        }));
+      for (const allowed of challenge.components) {
+        const used = design.nodes.filter((n) => n.kind === allowed.kind);
+        if (used.length > allowed.maxCount) {
+          problems.push({
+            message: `Use at most ${allowed.maxCount} × ${allowed.label}. You have ${used.length}.`,
+            componentIds: used.map((n) => n.id),
+          });
+        }
+      }
+      return problems;
+    },
+  },
+  {
+    id: 'fixed-settings',
+    title: 'Settings fixed by the challenge are unchanged',
+    level: 'fail',
+    passed: 'Speeds and limits match the brief.',
+    check: (challenge, design) =>
+      design.nodes.flatMap((node) => {
+        const allowed = allowedFor(challenge, node);
+        if (!allowed) return [];
+        const editable = new Set(allowed.editable.map((e) => e.param));
+        const names = new Set([...Object.keys(allowed.given), ...Object.keys(node.params ?? {})]);
+        return [...names]
+          .filter(
+            (name) =>
+              !editable.has(name) &&
+              stableStringify(node.params?.[name]) !== stableStringify(allowed.given[name]),
+          )
+          .map((name) => ({
+            message: `"${name}" on ${componentName(node)} is fixed in this challenge.`,
+            componentIds: [node.id],
+          }));
+      }),
+  },
+  {
+    id: 'setting-range',
+    title: 'Settings are within their limits',
+    level: 'fail',
+    passed: 'Every setting is within its limits.',
+    check: (challenge, design) =>
+      design.nodes.flatMap((node) =>
+        (allowedFor(challenge, node)?.editable ?? []).flatMap(({ param, label, min, max }) => {
+          const value = node.params?.[param];
+          const ok =
+            typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+          return ok
+            ? []
+            : [
+                {
+                  message: `${label} on ${componentName(node)} must be a whole number from ${min} to ${max}.`,
+                  componentIds: [node.id],
+                },
+              ];
+        }),
+      ),
+  },
+  {
+    id: 'reads-reach-database',
+    title: 'Reads can reach the database',
+    level: 'fail',
+    passed: 'There is a read path from the users to a database.',
+    check: reaches('read', 'database', 'No read path connects the users to a database.'),
+  },
+  {
+    id: 'writes-reach-database',
+    title: 'Writes can reach the database',
+    level: 'fail',
+    passed: 'There is a write path from the users to a database.',
+    check: reaches('write', 'database', 'No write path connects the users to a database.'),
+  },
+  {
+    id: 'complexity-budget',
+    title: 'The design fits the complexity budget',
+    level: 'fail',
+    passed: 'The design is within budget.',
+    check: (challenge, design) => {
+      const cost = designCost(challenge, design);
+      const budget = challenge.requirements.budgetPoints;
+      return cost > budget
+        ? [{ message: `The design uses ${cost} points. The budget is ${budget}.` }]
+        : [];
+    },
+  },
+  {
+    id: 'unused-components',
+    title: 'Every component is in use',
+    level: 'warn',
+    passed: 'Every component handles requests.',
+    check: (_challenge, design) => {
+      const used = new Set([...reachable(design, 'read'), ...reachable(design, 'write')]);
+      return design.nodes
+        .filter((n) => !used.has(n.id))
+        .map((n) => ({
+          message: `${componentName(n)} receives no requests.`,
+          componentIds: [n.id],
+        }));
+    },
+  },
+  {
+    id: 'single-service-instance',
+    title: 'No service runs as a single instance',
+    level: 'warn',
+    passed: 'Losing one service instance does not stop the system.',
+    check: (_challenge, design) =>
+      design.nodes
+        .filter((n) => n.kind === 'service' && n.params?.instances === 1)
+        .map((n) => ({
+          message: `${componentName(n)} has one instance, so one crash stops it.`,
+          componentIds: [n.id],
+        })),
+  },
+];
+
+/** Runs every rule. The scenario only supplies valid traffic for the engine's own checks. */
+export const runRules = (
+  challenge: Challenge,
+  design: Architecture,
+  scenario: ScenarioFile,
+): RuleResult[] =>
+  RULES.map((rule) => {
+    const problems = rule.check(challenge, design, scenario);
+    return {
+      ruleId: rule.id,
+      title: rule.title,
+      status: problems.length === 0 ? 'pass' : rule.level,
+      message: problems.length === 0 ? rule.passed : problems.map((p) => p.message).join(' '),
+      componentIds: [...new Set(problems.flatMap((p) => p.componentIds ?? []))],
+    };
+  });
+
+export const hasBlockingFailure = (rules: RuleResult[]): boolean =>
+  rules.some((r) => r.status === 'fail');

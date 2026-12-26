@@ -1,0 +1,14 @@
+{
+  "name": "@proofload/evaluator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@proofload/challenge-schema": "workspace:*",
+    "@proofload/domain": "workspace:*",
+    "@proofload/simulator-adapter": "workspace:*"
+  }
+}
