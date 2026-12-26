@@ -39,8 +39,23 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  packages/evaluator:
+    dependencies:
+      '@proofload/challenge-schema':
+        specifier: workspace:*
+        version: link:../challenge-schema
+      '@proofload/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@proofload/simulator-adapter':
+        specifier: workspace:*
+        version: link:../simulator-adapter
+
   packages/simulator-adapter:
     dependencies:
+      '@proofload/challenge-schema':
+        specifier: workspace:*
+        version: link:../challenge-schema
       '@proofload/domain':
         specifier: workspace:*
         version: link:../domain
