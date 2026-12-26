@@ -1,0 +1,76 @@
+# Writing a challenge
+
+A challenge is a folder of JSON files. You do not need to change any code. You do need to know the topic well enough to defend more than one answer.
+
+Propose your idea in an [issue](https://github.com/sirojkhuja/proofload/issues/new?template=challenge.yml) first, so nobody writes the same one.
+
+## Start
+
+```sh
+pnpm challenges:new rate-limiter "Design a rate limiter"
+pnpm challenges:validate rate-limiter --verbose
+```
+
+The first command copies the URL shortener under a new name, so your challenge is valid from the start. Change one part at a time and validate again.
+
+## The files
+
+| File                 | What it holds                                                          |
+| -------------------- | ---------------------------------------------------------------------- |
+| `challenge.json`     | Brief, targets, traffic, available components, questions, first design |
+| `scenarios/*.json`   | The tests: traffic, failures and settings                              |
+| `rubric.json`        | What good reasoning looks like                                         |
+| `hints.json`         | Hints, from a nudge to nearly the answer                               |
+| `solutions/*.json`   | At least one `reference` and one `alternative`                         |
+| `flawed/*.json`      | At least two designs that fail, with the expected failures             |
+| `sample-review.json` | An example review, about one of your designs                           |
+
+The exact format is in [`packages/challenge-schema/src/schema.ts`](../../packages/challenge-schema/src/schema.ts).
+
+## Write it in this order
+
+1. **Choose one mistake to make visible.** In the URL shortener, it is a cache that hides a database that is too small.
+2. **Set the numbers.** Work them out by hand first. A database that handles 20 queries at a time, at 3 ms each, serves 20 ÷ 0.003 ≈ 6,700 per second.
+3. **Write the flawed designs**, and check that they fail for the reason you want.
+4. **Write two solutions** that differ in more than size. If you can only find one, the targets are too narrow.
+5. **Set targets and the budget** so both solutions pass and brute force does not.
+6. **Write the brief, rubric and hints last.**
+
+Do not guess results. Run `--verbose` and use what the simulator measured.
+
+## Scenarios
+
+- Failures name a kind of component, such as `"targetKind": "cache"`, because every learner uses different ids.
+- `onlyWith` skips a scenario for designs without that component. A design with no cache cannot lose one.
+- `overrides` change settings for one test, such as starting with an empty cache.
+- Put anything the test simplifies in `limitations`. Learners see it next to the results.
+
+## Rubric
+
+Describe reasoning, not products. "Explains what happens to the database when the cache fails" is good. "Uses Redis" is not.
+
+If the simulator cannot test something, such as whether data is up to date, say so in the rubric and ask about it in a question.
+
+## What the simulator cannot do
+
+It does not model bandwidth, CPU, memory or the content of data, and its components are generic. See the [engine notes](../architecture/upstream-integration.md). Do not promise a test it cannot run.
+
+## When something is wrong
+
+Errors name the file and the exact place:
+
+```text
+scenarios/cache-down.json#/faults/0/targetKind: "cache" is not available in this challenge
+flawed/cache-only.json#/expected: also failed: requirement success-peak in peak
+```
+
+## Before you open a pull request
+
+- [ ] `pnpm challenges:validate <id>` passes
+- [ ] Each target is measurable and has a unit
+- [ ] Both solutions say when to prefer them and what they cost
+- [ ] Someone else has tried it
+- [ ] A company's name appears only with a public source
+- [ ] Nothing comes from a confidential interview
+
+When you change a published challenge in a way that affects results, raise its `version`. Learners are then asked to test their design again.
