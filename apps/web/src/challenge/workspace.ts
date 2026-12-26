@@ -1,0 +1,435 @@
+import { createContext, use } from 'react';
+import { createStore, useStore, type StoreApi } from 'zustand';
+import type { ChallengePackage } from '@proofload/challenge-schema';
+import {
+  DESIGN_LIMITS,
+  connectionId,
+  designDocumentSchema,
+  hashDesign,
+  type Architecture,
+  type Connection,
+  type DesignDocument,
+} from '@proofload/domain';
+import { evaluateOutcome, runRules, type RuleResult } from '@proofload/evaluator';
+import { Store, type Attempt, type Draft, type TestResult } from '@proofload/persistence';
+import type { ReviewReport } from '@proofload/review-contracts';
+import { ENGINE_VERSION, scenarioApplies } from '@proofload/simulator-adapter';
+import { simulateAll } from '../workers/simulate.ts';
+
+export type Step = 'brief' | 'design' | 'test' | 'explain' | 'review';
+export type Selection = { type: 'component' | 'connection'; id: string } | null;
+
+export interface Workspace {
+  pack: ChallengePackage;
+  document: DesignDocument;
+  designHash: string;
+  /** Structure checks for the design as it is now. */
+  rules: RuleResult[];
+  past: Architecture[];
+  future: Architecture[];
+  step: Step;
+  selection: Selection;
+  /** Components to point out on the canvas. */
+  highlighted: string[];
+  prediction?: string;
+  answers: Record<string, string>;
+  hintsShown: number;
+  solutionsUnlocked: boolean;
+  result?: TestResult;
+  review?: ReviewReport;
+  attempts: Attempt[];
+  running: { share: number } | null;
+  runError: string | null;
+  /** The scenario and second shown on the canvas. */
+  playback: { scenarioId: string; frame: number } | null;
+  saveState: 'ready' | 'unavailable';
+
+  setStep: (step: Step) => void;
+  select: (selection: Selection) => void;
+  highlight: (ids: string[]) => void;
+  addComponent: (kind: string) => void;
+  removeComponent: (id: string) => void;
+  setParam: (id: string, param: string, value: number) => void;
+  rename: (id: string, label: string) => void;
+  move: (positions: Record<string, [number, number]>) => void;
+  connect: (from: string, to: string) => string | null;
+  setCarries: (id: string, on: 'all' | 'read' | 'write') => void;
+  disconnect: (id: string) => void;
+  undo: () => void;
+  redo: () => void;
+  replaceDesign: (design: Architecture) => void;
+  importDocument: (text: string) => string | null;
+  predict: (id: string) => void;
+  answer: (questionId: string, text: string) => void;
+  showHint: () => void;
+  run: () => Promise<void>;
+  cancel: () => void;
+  setPlayback: (playback: Workspace['playback']) => void;
+  setReview: (review: ReviewReport | undefined) => void;
+  reset: () => void;
+}
+
+const store = new Store();
+export const localData = {
+  exportAll: () => store.exportAll(),
+  deleteAll: () => store.deleteAll(),
+};
+
+const UNDO_LIMIT = 100;
+const SAVE_DELAY_MS = 400;
+
+const newDocument = (pack: ChallengePackage, design: Architecture): DesignDocument => ({
+  schemaVersion: 1,
+  id: crypto.randomUUID(),
+  challengeId: pack.challenge.id,
+  challengeVersion: pack.challenge.version,
+  title: design.name,
+  design: structuredClone(design),
+  updatedAt: new Date().toISOString(),
+});
+
+export const isStale = (w: Workspace): boolean =>
+  !!w.result &&
+  (w.result.designHash !== w.designHash ||
+    w.result.challengeVersion !== w.pack.challenge.version ||
+    w.result.runs.some((r) => r.engineVersion !== ENGINE_VERSION));
+
+export function createWorkspace(
+  pack: ChallengePackage,
+  draft: Draft | undefined,
+  attempts: Attempt[],
+  saveState: Workspace['saveState'],
+): StoreApi<Workspace> {
+  const { challenge } = pack;
+  let controller: AbortController | null = null;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const api = createStore<Workspace>((set, get) => {
+    const checks = (design: Architecture) => runRules(challenge, design, pack.scenarios[0]);
+
+    const updateHash = async (design: Architecture) => {
+      const designHash = await hashDesign(design);
+      if (get().document.design === design) set({ designHash });
+    };
+    const commit = (design: Architecture, extra: Partial<Workspace> = {}) => {
+      set((w) => ({
+        document: { ...w.document, design, updatedAt: new Date().toISOString() },
+        rules: checks(design),
+        ...extra,
+      }));
+      void updateHash(design);
+    };
+    /** Every edit goes through here, so undo always works and an old run never continues. */
+    const edit = (change: (design: Architecture) => void, extra: Partial<Workspace> = {}) => {
+      const { document, past } = get();
+      const design = structuredClone(document.design);
+      change(design);
+      get().cancel();
+      commit(design, {
+        past: [...past, document.design].slice(-UNDO_LIMIT),
+        future: [],
+        playback: null,
+        ...extra,
+      });
+    };
+
+    const start = draft?.document ?? newDocument(pack, challenge.start);
+    void updateHash(start.design);
+
+    return {
+      pack,
+      document: start,
+      designHash: '',
+      rules: checks(start.design),
+      past: [],
+      future: [],
+      step: 'brief',
+      selection: null,
+      highlighted: [],
+      prediction: draft?.prediction,
+      answers: draft?.answers ?? {},
+      hintsShown: draft?.hintsShown ?? 0,
+      solutionsUnlocked: draft?.solutionsUnlocked ?? false,
+      result: draft?.result,
+      review: draft?.review,
+      attempts,
+      running: null,
+      runError: null,
+      playback: null,
+      saveState,
+
+      setStep: (step) => set({ step, highlighted: [] }),
+      select: (selection) => set({ selection }),
+      highlight: (highlighted) => set({ highlighted }),
+
+      addComponent: (kind) => {
+        const allowed = challenge.components.find((c) => c.kind === kind);
+        if (!allowed || get().document.design.nodes.length >= DESIGN_LIMITS.nodes) return;
+        const taken = new Set(get().document.design.nodes.map((n) => n.id));
+        const stem = kind.replaceAll('_', '-');
+        let id = stem;
+        for (let n = 2; taken.has(id); n++) id = `${stem}-${n}`;
+        const editable = Object.fromEntries(
+          allowed.editable.map((e) => [e.param, e.initial ?? e.min]),
+        );
+        edit(
+          (d) => {
+            const bottom = Math.max(0, ...d.nodes.map((n) => n.pos[1]));
+            const params = { ...allowed.given, ...editable };
+            d.nodes.push({
+              id,
+              kind,
+              label: allowed.label,
+              pos: [360, bottom + 130],
+              ...(Object.keys(params).length > 0 ? { params } : {}),
+            });
+          },
+          { selection: { type: 'component', id } },
+        );
+      },
+      removeComponent: (id) =>
+        edit(
+          (d) => {
+            d.nodes = d.nodes.filter((n) => n.id !== id);
+            d.edges = d.edges.filter((e) => e.from !== id && e.to !== id);
+          },
+          { selection: null, highlighted: [] },
+        ),
+      setParam: (id, param, value) =>
+        edit((d) => {
+          const node = d.nodes.find((n) => n.id === id);
+          if (node) node.params = { ...node.params, [param]: value };
+        }),
+      rename: (id, label) =>
+        edit((d) => {
+          const node = d.nodes.find((n) => n.id === id);
+          if (node) node.label = label.slice(0, 60);
+        }),
+      move: (positions) => {
+        // Layout does not affect results, so moving keeps the results and the playback.
+        const { document, past } = get();
+        const design = structuredClone(document.design);
+        for (const node of design.nodes) node.pos = positions[node.id] ?? node.pos;
+        commit(design, { past: [...past, document.design].slice(-UNDO_LIMIT), future: [] });
+      },
+      connect: (from, to) => {
+        const { edges, nodes } = get().document.design;
+        if (from === to) return 'A component cannot connect to itself.';
+        if (nodes.find((n) => n.id === to)?.kind === 'client') return 'Users only send requests.';
+        if (edges.some((e) => e.from === from && e.to === to))
+          return 'These are already connected.';
+        if (edges.length >= DESIGN_LIMITS.edges) return 'This design has too many connections.';
+        const connection: Connection = { from, to };
+        edit((d) => d.edges.push(connection), {
+          selection: { type: 'connection', id: connectionId(connection) },
+        });
+        return null;
+      },
+      setCarries: (id, on) => {
+        const current = get().document.design.edges.find((e) => connectionId(e) === id);
+        if (!current) return;
+        const { on: _old, ...rest } = current;
+        const next: Connection = on === 'all' ? rest : { ...rest, on };
+        edit(
+          (d) => {
+            d.edges = d.edges.map((e) => (connectionId(e) === id ? next : e));
+          },
+          { selection: { type: 'connection', id: connectionId(next) } },
+        );
+      },
+      disconnect: (id) =>
+        edit(
+          (d) => {
+            d.edges = d.edges.filter((e) => connectionId(e) !== id);
+          },
+          { selection: null },
+        ),
+      undo: () => {
+        const { past, future, document } = get();
+        const design = past.at(-1);
+        if (!design) return;
+        get().cancel();
+        commit(design, {
+          past: past.slice(0, -1),
+          future: [document.design, ...future],
+          selection: null,
+          playback: null,
+        });
+      },
+      redo: () => {
+        const { past, future, document } = get();
+        const [design, ...rest] = future;
+        if (!design) return;
+        get().cancel();
+        commit(design, {
+          past: [...past, document.design],
+          future: rest,
+          selection: null,
+          playback: null,
+        });
+      },
+      replaceDesign: (next) =>
+        edit((d) => Object.assign(d, structuredClone(next)), { selection: null, highlighted: [] }),
+      importDocument: (text) => {
+        if (text.length > DESIGN_LIMITS.fileBytes) return 'This file is too large to be a design.';
+        let data: unknown;
+        try {
+          data = JSON.parse(text);
+        } catch {
+          return 'This file is not valid JSON.';
+        }
+        const parsed = designDocumentSchema.safeParse(data);
+        if (!parsed.success) return 'This file is not a Proofload design.';
+        if (parsed.data.challengeId !== challenge.id) {
+          return `This design is for another challenge (${parsed.data.challengeId}).`;
+        }
+        get().replaceDesign(parsed.data.design);
+        return null;
+      },
+
+      predict: (prediction) => set({ prediction }),
+      answer: (questionId, text) =>
+        set((w) => ({ answers: { ...w.answers, [questionId]: text.slice(0, 2000) } })),
+      showHint: () => set((w) => ({ hintsShown: Math.min(w.hintsShown + 1, pack.hints.length) })),
+
+      run: async () => {
+        get().cancel();
+        const { document } = get();
+        const { design } = document;
+        const rules = checks(design);
+        if (rules.some((r) => r.ruleId === 'engine-valid' && r.status === 'fail')) {
+          set({ runError: 'Fix the problems in the diagram before you test it.' });
+          return;
+        }
+        const mine = new AbortController();
+        controller = mine;
+        set({ running: { share: 0 }, runError: null, playback: null });
+        try {
+          const scenarios = pack.scenarios.filter((s) => scenarioApplies(design, s));
+          const runs = await simulateAll(
+            design,
+            scenarios,
+            (share) => controller === mine && set({ running: { share } }),
+            mine.signal,
+          );
+          const result: TestResult = {
+            designHash: await hashDesign(design),
+            challengeVersion: challenge.version,
+            rules,
+            runs,
+            outcome: evaluateOutcome(challenge, pack.scenarios, design, rules, runs),
+          };
+          if (controller !== mine) return;
+          const attempt: Attempt = {
+            ...result,
+            id: crypto.randomUUID(),
+            challengeId: challenge.id,
+            createdAt: new Date().toISOString(),
+            document: structuredClone(document),
+          };
+          set((w) => ({
+            result,
+            review: undefined,
+            attempts: [attempt, ...w.attempts].slice(0, 30),
+            running: null,
+            playback: { scenarioId: runs[0].scenarioId, frame: runs[0].frames.length - 1 },
+          }));
+          store.addAttempt(attempt).catch(() => set({ saveState: 'unavailable' }));
+        } catch (error) {
+          if (controller !== mine) return;
+          const cancelled = error instanceof DOMException && error.name === 'AbortError';
+          set({ running: null, runError: cancelled ? null : (error as Error).message });
+        } finally {
+          if (controller === mine) controller = null;
+        }
+      },
+      cancel: () => {
+        controller?.abort();
+        controller = null;
+        if (get().running) set({ running: null });
+      },
+      setPlayback: (playback) => set({ playback }),
+      setReview: (review) => set({ review }),
+      reset: () => {
+        get().cancel();
+        const document = newDocument(pack, challenge.start);
+        commit(document.design, {
+          document,
+          past: [],
+          future: [],
+          step: 'brief',
+          selection: null,
+          highlighted: [],
+          prediction: undefined,
+          answers: {},
+          hintsShown: 0,
+          solutionsUnlocked: false,
+          result: undefined,
+          review: undefined,
+          playback: null,
+          runError: null,
+        });
+      },
+    };
+  });
+
+  const save = () => {
+    const w = api.getState();
+    store
+      .saveDraft({
+        challengeId: challenge.id,
+        schemaVersion: 1,
+        document: w.document,
+        prediction: w.prediction,
+        answers: w.answers,
+        hintsShown: w.hintsShown,
+        solutionsUnlocked: w.solutionsUnlocked,
+        result: w.result,
+        review: w.review,
+      })
+      .then(
+        () => api.getState().saveState !== 'ready' && api.setState({ saveState: 'ready' }),
+        () =>
+          api.getState().saveState !== 'unavailable' && api.setState({ saveState: 'unavailable' }),
+      );
+  };
+  api.subscribe((now, before) => {
+    // Reference designs open once the learner has tested and explained a design of their own.
+    if (!now.solutionsUnlocked && now.result && now.step === 'review') {
+      const answered = challenge.questions.every((q) => now.answers[q.id]?.trim());
+      if (answered) api.setState({ solutionsUnlocked: true });
+    }
+    const keys = [
+      'document',
+      'prediction',
+      'answers',
+      'hintsShown',
+      'solutionsUnlocked',
+      'result',
+      'review',
+    ] as const;
+    if (keys.every((k) => now[k] === before[k])) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, SAVE_DELAY_MS);
+  });
+  return api;
+}
+
+/** Never fails: without storage the challenge still works, it just is not saved. */
+export async function openWorkspace(pack: ChallengePackage): Promise<StoreApi<Workspace>> {
+  const { id } = pack.challenge;
+  try {
+    const [draft, attempts] = await Promise.all([store.loadDraft(id), store.listAttempts(id)]);
+    return createWorkspace(pack, draft, attempts, 'ready');
+  } catch {
+    return createWorkspace(pack, undefined, [], 'unavailable');
+  }
+}
+
+export const WorkspaceContext = createContext<StoreApi<Workspace> | null>(null);
+export function useWorkspace<T>(selector: (w: Workspace) => T): T {
+  const api = use(WorkspaceContext);
+  if (!api) throw new Error('useWorkspace needs a WorkspaceContext');
+  return useStore(api, selector);
+}
+export const useWorkspaceApi = (): StoreApi<Workspace> => use(WorkspaceContext)!;
