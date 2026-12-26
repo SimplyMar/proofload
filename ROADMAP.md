@@ -1,0 +1,31 @@
+# Roadmap
+
+## Now: is the review useful?
+
+The first challenge works from start to finish. We have not yet shown that people learn more from it.
+
+- [ ] Two experienced engineers review the [evaluation cases](evals/README.md)
+- [ ] Compare AI reviews with and without simulation evidence
+- [ ] Watch five new learners complete the URL shortener without help
+- [ ] Discuss the review idea with the LoadSketch maintainer
+
+If evidence does not make reviews better, we will change direction and offer the useful parts to an existing project.
+
+## Next: more to learn
+
+- [ ] Two more challenges, probably a rate limiter and a news feed
+- [ ] Five short lessons linked to the challenges
+- [ ] Compare any two attempts side by side
+- [ ] Prepare the interface for translation, then Uzbek and Russian
+- [ ] A challenge or fix from an outside contributor
+
+## Later: only if learners ask
+
+- Accounts, so progress follows you between devices
+- A hosted AI allowance with strict limits
+- More AI providers and local models
+- Timed interview practice
+
+## Not planned
+
+Real cloud deployment, production capacity planning, leaderboards, live collaboration, payments, and a single "best architecture" score.

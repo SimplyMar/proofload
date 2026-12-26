@@ -28,7 +28,8 @@
     "test:e2e": "playwright test",
     "challenges:new": "node scripts/new-challenge.ts",
     "evals:check": "node evals/run.ts",
-    "evals:run": "node evals/run.ts --run"
+    "evals:run": "node evals/run.ts --run",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
