@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Private planning documents. ROADMAP.md and docs/ are the public versions.
+docs/plan/
+
+# Raw model output from evaluation runs. Curated reports are committed by hand.
+evals/runs/
