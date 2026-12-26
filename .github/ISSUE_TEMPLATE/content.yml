@@ -1,0 +1,17 @@
+name: A result or explanation seems wrong
+description: Question a challenge, hint, solution, simulation result or AI review
+labels: [content]
+body:
+  - type: input
+    id: where
+    attributes: { label: Where, placeholder: 'URL shortener, "Cache failure" test' }
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes:
+      {
+        label: What seems wrong,
+        and why,
+        description: A source or a short calculation helps a lot.,
+      }
+    validations: { required: true }

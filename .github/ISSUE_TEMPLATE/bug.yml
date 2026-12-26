@@ -1,0 +1,17 @@
+name: Something is broken
+description: Report a bug in the app or the tools
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: What did you expect instead? }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it
+      description: Steps, starting from opening the page. You can attach an exported design from "Your data". Never include an API key.
+    validations: { required: true }
+  - type: input
+    id: browser
+    attributes: { label: Browser and system, placeholder: Firefox 140 on Windows 11 }

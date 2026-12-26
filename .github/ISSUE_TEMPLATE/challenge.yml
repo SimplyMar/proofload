@@ -1,0 +1,23 @@
+name: Propose a challenge
+description: Suggest a system design problem before writing it
+labels: [challenge]
+body:
+  - type: input
+    id: title
+    attributes: { label: Title, placeholder: Design a rate limiter }
+    validations: { required: true }
+  - type: textarea
+    id: lesson
+    attributes:
+      label: What will people learn
+      description: Which mistake will the simulation make visible?
+    validations: { required: true }
+  - type: textarea
+    id: solutions
+    attributes: { label: Two different designs that could both be right }
+    validations: { required: true }
+  - type: checkboxes
+    id: write
+    attributes:
+      label: Writing it
+      options: [{ label: I would like to write this challenge }]
