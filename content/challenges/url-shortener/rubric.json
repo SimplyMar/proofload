@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "version": "1.0.0",
+  "items": [
+    {
+      "id": "capacity",
+      "title": "Finds the bottleneck",
+      "strongAnswer": "Names the component that limits this workload and supports it with a measurement, such as how busy it is, its queue or the failed requests. Explains why it saturates before the others.",
+      "watchFor": "Naming a component without evidence, or blaming the service when it is only waiting for a slow database.",
+      "evidence": ["simulation", "structure", "answer"]
+    },
+    {
+      "id": "failure",
+      "title": "Plans for failure",
+      "strongAnswer": "Describes what happens to the rest of the system when an important dependency fails or starts empty, including the extra load that moves elsewhere. Says whether the design survives and why.",
+      "watchFor": "Assuming that a cache failure only makes requests slower, without checking whether the database can take the full load.",
+      "evidence": ["simulation", "structure", "answer"]
+    },
+    {
+      "id": "freshness",
+      "title": "Understands stale data",
+      "strongAnswer": "Recognises that a cache or a read replica can return old data, so a deleted link may keep working for a while. Suggests a way to limit it, or explains why it is acceptable here.",
+      "watchFor": "Claiming that data is always up to date in every copy. The simulator does not test this, so do not cite a measurement for it.",
+      "evidence": ["structure", "answer"]
+    },
+    {
+      "id": "tradeoffs",
+      "title": "Weighs the alternatives",
+      "strongAnswer": "Compares the design with at least one realistic option and gives a reason linked to the requirements, complexity or cost.",
+      "watchFor": "Listing benefits only, or adding components because large companies use them.",
+      "evidence": ["structure", "answer"]
+    }
+  ]
+}

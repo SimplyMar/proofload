@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "id": "too-few-services",
+  "title": "Not enough service instances",
+  "reason": "The database and cache are large enough. Three service instances cope on a normal day, but run out of slots when traffic doubles or reads slow down.",
+  "expected": {
+    "failedRequirements": [
+      {
+        "requirementId": "success-peak",
+        "scenarioId": "peak"
+      },
+      {
+        "requirementId": "survive-cache-problems",
+        "scenarioId": "cache-cold"
+      },
+      {
+        "requirementId": "survive-cache-problems",
+        "scenarioId": "cache-down"
+      }
+    ],
+    "failedRules": []
+  },
+  "design": {
+    "schema": "loadsketch/design@1",
+    "name": "Too few services",
+    "nodes": [
+      {
+        "id": "users",
+        "kind": "client",
+        "label": "Users",
+        "pos": [0, 160]
+      },
+      {
+        "id": "lb",
+        "kind": "load_balancer",
+        "label": "Load balancer",
+        "pos": [240, 160]
+      },
+      {
+        "id": "api",
+        "kind": "service",
+        "label": "Link service",
+        "pos": [480, 160],
+        "params": {
+          "instances": 3,
+          "concurrency": 32,
+          "serviceMs": 5
+        }
+      },
+      {
+        "id": "cache",
+        "kind": "cache",
+        "label": "Link cache",
+        "pos": [740, 40],
+        "params": {
+          "instances": 2,
+          "mode": "fixed",
+          "hitRatio": 0.9
+        }
+      },
+      {
+        "id": "db",
+        "kind": "database",
+        "label": "Link database",
+        "pos": [740, 280],
+        "params": {
+          "replicas": 2,
+          "connections": 20,
+          "readMs": 3,
+          "writeMs": 10
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "users",
+        "to": "lb"
+      },
+      {
+        "from": "lb",
+        "to": "api"
+      },
+      {
+        "from": "api",
+        "to": "cache"
+      },
+      {
+        "from": "api",
+        "to": "db"
+      }
+    ]
+  }
+}

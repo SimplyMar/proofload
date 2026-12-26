@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "id": "over-budget",
+  "title": "More than the problem needs",
+  "reason": "It meets every target, but it uses far more capacity than the traffic requires.",
+  "expected": {
+    "failedRequirements": [],
+    "failedRules": ["complexity-budget"]
+  },
+  "design": {
+    "schema": "loadsketch/design@1",
+    "name": "Over budget",
+    "nodes": [
+      {
+        "id": "users",
+        "kind": "client",
+        "label": "Users",
+        "pos": [0, 160]
+      },
+      {
+        "id": "lb",
+        "kind": "load_balancer",
+        "label": "Load balancer",
+        "pos": [240, 160]
+      },
+      {
+        "id": "api",
+        "kind": "service",
+        "label": "Link service",
+        "pos": [480, 160],
+        "params": {
+          "instances": 16,
+          "concurrency": 32,
+          "serviceMs": 5
+        }
+      },
+      {
+        "id": "cache",
+        "kind": "cache",
+        "label": "Link cache",
+        "pos": [740, 40],
+        "params": {
+          "instances": 4,
+          "mode": "fixed",
+          "hitRatio": 0.9
+        }
+      },
+      {
+        "id": "db",
+        "kind": "database",
+        "label": "Link database",
+        "pos": [740, 280],
+        "params": {
+          "replicas": 4,
+          "connections": 20,
+          "readMs": 3,
+          "writeMs": 10
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "users",
+        "to": "lb"
+      },
+      {
+        "from": "lb",
+        "to": "api"
+      },
+      {
+        "from": "api",
+        "to": "cache"
+      },
+      {
+        "from": "api",
+        "to": "db"
+      }
+    ]
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "id": "cache-only",
+  "title": "The database depends on the cache",
+  "reason": "The cache hides an undersized database. When the cache is empty at peak, or fails, too many reads reach the database and it cannot cope.",
+  "expected": {
+    "failedRequirements": [
+      {
+        "requirementId": "survive-cache-problems",
+        "scenarioId": "cache-down"
+      },
+      {
+        "requirementId": "survive-cache-problems",
+        "scenarioId": "cache-cold"
+      }
+    ],
+    "failedRules": []
+  },
+  "design": {
+    "schema": "loadsketch/design@1",
+    "name": "Cache only",
+    "nodes": [
+      {
+        "id": "users",
+        "kind": "client",
+        "label": "Users",
+        "pos": [0, 160]
+      },
+      {
+        "id": "lb",
+        "kind": "load_balancer",
+        "label": "Load balancer",
+        "pos": [240, 160]
+      },
+      {
+        "id": "api",
+        "kind": "service",
+        "label": "Link service",
+        "pos": [480, 160],
+        "params": {
+          "instances": 8,
+          "concurrency": 32,
+          "serviceMs": 5
+        }
+      },
+      {
+        "id": "cache",
+        "kind": "cache",
+        "label": "Link cache",
+        "pos": [740, 40],
+        "params": {
+          "instances": 2,
+          "mode": "fixed",
+          "hitRatio": 0.9
+        }
+      },
+      {
+        "id": "db",
+        "kind": "database",
+        "label": "Link database",
+        "pos": [740, 280],
+        "params": {
+          "replicas": 0,
+          "connections": 20,
+          "readMs": 3,
+          "writeMs": 10
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "users",
+        "to": "lb"
+      },
+      {
+        "from": "lb",
+        "to": "api"
+      },
+      {
+        "from": "api",
+        "to": "cache"
+      },
+      {
+        "from": "api",
+        "to": "db"
+      }
+    ]
+  }
+}

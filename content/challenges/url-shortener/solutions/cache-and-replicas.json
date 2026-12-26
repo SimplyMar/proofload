@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "id": "cache-and-replicas",
+  "title": "Cache with read replicas",
+  "role": "reference",
+  "summary": "A cache answers most redirects. Two read replicas give the database enough capacity to survive without the cache.",
+  "explanation": [
+    "The cache answers about 90% of reads, so the database sees only a small part of the traffic.",
+    "The replicas look unnecessary on a normal day. They matter when the cache fails: every redirect then reaches the database, and one database cannot handle that alone."
+  ],
+  "preferWhen": [
+    "Traffic is likely to grow well beyond the current peak.",
+    "A small set of links gets most of the traffic."
+  ],
+  "tradeoffs": [
+    "There are more parts to run and monitor.",
+    "Both the cache and the replicas can return old data, so a deleted link may work for a while."
+  ],
+  "notModelled": [
+    "How deleted links are removed from the cache.",
+    "The delay before the service notices that the cache is down."
+  ],
+  "design": {
+    "schema": "loadsketch/design@1",
+    "name": "Cache with read replicas",
+    "nodes": [
+      {
+        "id": "users",
+        "kind": "client",
+        "label": "Users",
+        "pos": [0, 160]
+      },
+      {
+        "id": "lb",
+        "kind": "load_balancer",
+        "label": "Load balancer",
+        "pos": [240, 160]
+      },
+      {
+        "id": "api",
+        "kind": "service",
+        "label": "Link service",
+        "pos": [480, 160],
+        "params": {
+          "instances": 8,
+          "concurrency": 32,
+          "serviceMs": 5
+        }
+      },
+      {
+        "id": "cache",
+        "kind": "cache",
+        "label": "Link cache",
+        "pos": [740, 40],
+        "params": {
+          "instances": 2,
+          "mode": "fixed",
+          "hitRatio": 0.9
+        }
+      },
+      {
+        "id": "db",
+        "kind": "database",
+        "label": "Link database",
+        "pos": [740, 280],
+        "params": {
+          "replicas": 2,
+          "connections": 20,
+          "readMs": 3,
+          "writeMs": 10
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "users",
+        "to": "lb"
+      },
+      {
+        "from": "lb",
+        "to": "api"
+      },
+      {
+        "from": "api",
+        "to": "cache"
+      },
+      {
+        "from": "api",
+        "to": "db"
+      }
+    ]
+  }
+}

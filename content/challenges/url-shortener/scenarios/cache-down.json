@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "cache-down",
+  "version": "1.0.0",
+  "title": "Cache failure",
+  "question": "Do redirects still work when the cache is down for 10 seconds?",
+  "run": {
+    "seed": 1,
+    "durationS": 30,
+    "warmupS": 5,
+    "rps": 10100,
+    "readRatio": 0.99,
+    "clientTimeoutMs": 1000
+  },
+  "onlyWith": "cache",
+  "faults": [
+    {
+      "type": "down",
+      "targetKind": "cache",
+      "atS": 10,
+      "forS": 10
+    }
+  ],
+  "limitations": [
+    "The service notices the failure at once and reads from the database. Real systems often need a timeout first."
+  ]
+}

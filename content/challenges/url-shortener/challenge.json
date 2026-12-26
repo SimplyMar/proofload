@@ -1,0 +1,328 @@
+{
+  "schemaVersion": 1,
+  "id": "url-shortener",
+  "version": "1.0.0",
+  "title": "Design a URL shortener",
+  "summary": "Turn long links into short ones, and keep redirects fast when traffic doubles and a component fails.",
+  "difficulty": "intermediate",
+  "estimatedMinutes": 30,
+  "topics": ["Caching", "Capacity", "Availability", "Read replicas"],
+  "learningObjectives": [
+    "Find the first bottleneck in a read-heavy system.",
+    "Explain what a cache improves and what it cannot promise.",
+    "Check what happens when a part you depend on fails.",
+    "Compare two valid designs and say when each is better."
+  ],
+  "brief": [
+    "People paste a long link and get a short one. Anyone who opens the short link is redirected to the original page.",
+    "Links are opened far more often than they are created: about 100 redirects for every new link. A slow redirect feels like a broken website, so speed matters."
+  ],
+  "requirements": {
+    "functional": [
+      "Create a short link.",
+      "Redirect a short link to the original page.",
+      "Delete a link."
+    ],
+    "nonFunctional": [
+      {
+        "id": "success-everyday",
+        "label": "Requests succeed on a normal day",
+        "metric": "success_rate",
+        "operator": "gte",
+        "value": 99.9,
+        "scenarios": ["normal"]
+      },
+      {
+        "id": "fast-redirects",
+        "label": "Redirects are fast",
+        "metric": "p95_latency_ms",
+        "operator": "lte",
+        "value": 200,
+        "scenarios": ["normal", "peak"]
+      },
+      {
+        "id": "success-peak",
+        "label": "Requests succeed at peak",
+        "metric": "success_rate",
+        "operator": "gte",
+        "value": 99.5,
+        "scenarios": ["peak"]
+      },
+      {
+        "id": "survive-cache-problems",
+        "label": "Cache problems do not break redirects",
+        "metric": "success_rate",
+        "operator": "gte",
+        "value": 99,
+        "scenarios": ["cache-cold", "cache-down"]
+      }
+    ],
+    "budgetPoints": 26
+  },
+  "traffic": {
+    "averageReadRps": 10000,
+    "averageWriteRps": 100,
+    "description": "10,000 redirects and 100 new links per second on average. Peak traffic is twice that."
+  },
+  "assumptions": [
+    "One service instance handles 32 requests at a time and spends 5 ms of its own time on each.",
+    "The database handles 20 queries at a time. A read takes 3 ms and a write takes 10 ms. Each read replica adds the same capacity for reads.",
+    "A warm cache answers 90% of reads.",
+    "The trip between users and your system takes 20 ms each way.",
+    "Points measure complexity, not money."
+  ],
+  "outOfScope": [
+    "User accounts and sign-in",
+    "Click statistics",
+    "Custom short links",
+    "Choosing how short codes are generated"
+  ],
+  "components": [
+    {
+      "kind": "client",
+      "label": "Users",
+      "description": "Sends redirects and new links.",
+      "maxCount": 1,
+      "cost": {
+        "base": 0
+      }
+    },
+    {
+      "kind": "load_balancer",
+      "label": "Load balancer",
+      "description": "Spreads requests across service instances and skips broken ones.",
+      "maxCount": 2,
+      "cost": {
+        "base": 1
+      }
+    },
+    {
+      "kind": "service",
+      "label": "Service",
+      "description": "Runs your code. Holds a slot while it waits for a cache or database.",
+      "maxCount": 3,
+      "given": {
+        "concurrency": 32,
+        "serviceMs": 5
+      },
+      "editable": [
+        {
+          "param": "instances",
+          "label": "Instances",
+          "help": "Copies running at the same time. Each handles 32 requests at once.",
+          "min": 1,
+          "max": 20
+        }
+      ],
+      "cost": {
+        "base": 0,
+        "per": {
+          "instances": 1
+        }
+      }
+    },
+    {
+      "kind": "cache",
+      "label": "Cache",
+      "description": "Keeps popular links in memory. A miss still needs the database.",
+      "maxCount": 1,
+      "given": {
+        "mode": "fixed",
+        "hitRatio": 0.9
+      },
+      "editable": [
+        {
+          "param": "instances",
+          "label": "Instances",
+          "help": "Links are split between instances.",
+          "min": 1,
+          "max": 4
+        }
+      ],
+      "cost": {
+        "base": 0,
+        "per": {
+          "instances": 2
+        }
+      }
+    },
+    {
+      "kind": "database",
+      "label": "Database",
+      "description": "Stores every link. Replicas are copies that only serve reads.",
+      "maxCount": 1,
+      "given": {
+        "connections": 20,
+        "readMs": 3,
+        "writeMs": 10
+      },
+      "editable": [
+        {
+          "param": "replicas",
+          "label": "Read replicas",
+          "help": "Extra copies that serve reads. All writes go to the primary.",
+          "min": 0,
+          "max": 6
+        }
+      ],
+      "cost": {
+        "base": 4,
+        "per": {
+          "replicas": 3
+        }
+      }
+    },
+    {
+      "kind": "queue",
+      "label": "Queue",
+      "description": "Holds work to be done later by a worker.",
+      "maxCount": 1,
+      "cost": {
+        "base": 2
+      }
+    },
+    {
+      "kind": "worker",
+      "label": "Worker",
+      "description": "Processes messages from a queue in the background.",
+      "maxCount": 1,
+      "given": {
+        "concurrency": 4,
+        "serviceMs": 50
+      },
+      "editable": [
+        {
+          "param": "instances",
+          "label": "Instances",
+          "help": "Workers running at the same time.",
+          "min": 1,
+          "max": 10
+        }
+      ],
+      "cost": {
+        "base": 0,
+        "per": {
+          "instances": 1
+        }
+      }
+    },
+    {
+      "kind": "rate_limiter",
+      "label": "Rate limiter",
+      "description": "Rejects requests above a limit you choose.",
+      "maxCount": 1,
+      "given": {
+        "burst": 1000
+      },
+      "editable": [
+        {
+          "param": "ratePerSec",
+          "label": "Requests per second",
+          "help": "Requests above this rate are rejected at once.",
+          "min": 100,
+          "max": 50000
+        }
+      ],
+      "cost": {
+        "base": 1
+      }
+    }
+  ],
+  "prediction": {
+    "prompt": "The starting design sends every request from the service to one database. What do you expect at 10,000 redirects per second?",
+    "options": [
+      {
+        "id": "fine",
+        "label": "It copes, but slowly"
+      },
+      {
+        "id": "service",
+        "label": "The service runs out of capacity first"
+      },
+      {
+        "id": "database",
+        "label": "The database runs out of capacity first"
+      },
+      {
+        "id": "unsure",
+        "label": "I am not sure yet"
+      }
+    ]
+  },
+  "questions": [
+    {
+      "id": "bottleneck",
+      "prompt": "Where is the bottleneck in a read-heavy design like this, and what in your results shows it?",
+      "help": "Name a component and a number from your test.",
+      "rubricItemIds": ["capacity"]
+    },
+    {
+      "id": "cache-failure",
+      "prompt": "What happens to your design when the cache is empty or unavailable? If you have no cache, what is your riskiest dependency?",
+      "rubricItemIds": ["failure"]
+    },
+    {
+      "id": "tradeoff",
+      "prompt": "What did you give up with this design? Think about deleted links that may still work for a while, and about a simpler option you rejected.",
+      "rubricItemIds": ["freshness", "tradeoffs"]
+    }
+  ],
+  "scenarios": ["normal", "peak", "cache-cold", "cache-down"],
+  "solutions": ["cache-and-replicas", "replicas-only"],
+  "flawed": ["direct-database", "cache-only", "too-few-services", "no-write-path", "over-budget"],
+  "start": {
+    "schema": "loadsketch/design@1",
+    "name": "My URL shortener",
+    "nodes": [
+      {
+        "id": "users",
+        "kind": "client",
+        "label": "Users",
+        "pos": [0, 160]
+      },
+      {
+        "id": "lb",
+        "kind": "load_balancer",
+        "label": "Load balancer",
+        "pos": [240, 160]
+      },
+      {
+        "id": "api",
+        "kind": "service",
+        "label": "Link service",
+        "pos": [480, 160],
+        "params": {
+          "instances": 4,
+          "concurrency": 32,
+          "serviceMs": 5
+        }
+      },
+      {
+        "id": "db",
+        "kind": "database",
+        "label": "Link database",
+        "pos": [740, 160],
+        "params": {
+          "replicas": 0,
+          "connections": 20,
+          "readMs": 3,
+          "writeMs": 10
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "users",
+        "to": "lb"
+      },
+      {
+        "from": "lb",
+        "to": "api"
+      },
+      {
+        "from": "api",
+        "to": "db"
+      }
+    ]
+  }
+}

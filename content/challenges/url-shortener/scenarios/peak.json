@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "peak",
+  "version": "1.0.0",
+  "title": "Peak traffic",
+  "question": "What runs out of capacity first when traffic doubles?",
+  "run": {
+    "seed": 1,
+    "durationS": 30,
+    "warmupS": 5,
+    "rps": 20200,
+    "readRatio": 0.99,
+    "clientTimeoutMs": 1000
+  }
+}

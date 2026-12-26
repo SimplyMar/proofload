@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "cache-cold",
+  "version": "1.0.0",
+  "title": "Empty cache",
+  "question": "Can the database cope while an empty cache fills up at peak traffic?",
+  "run": {
+    "seed": 1,
+    "durationS": 30,
+    "warmupS": 0,
+    "rps": 20200,
+    "readRatio": 0.99,
+    "clientTimeoutMs": 1000,
+    "keys": {
+      "count": 100000,
+      "zipf": 0.9
+    }
+  },
+  "onlyWith": "cache",
+  "overrides": [
+    {
+      "kind": "cache",
+      "params": {
+        "mode": "lru",
+        "capacityKeys": 60000
+      }
+    }
+  ],
+  "limitations": [
+    "The cache starts empty and remembers up to 60,000 of 100,000 links. Some links are far more popular than others."
+  ]
+}

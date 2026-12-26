@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "hints": [
+    {
+      "title": "Follow one redirect",
+      "text": "Trace a single redirect through the starting design. Which component does every redirect use?"
+    },
+    {
+      "title": "Work out the capacity",
+      "text": "The database handles 20 queries at a time and a read takes 3 ms. One slot can finish about 333 reads per second. How many can all 20 finish?"
+    },
+    {
+      "title": "Two ways to help the database",
+      "text": "You can send it fewer reads, or give it more capacity for reads. Try one and run the tests again."
+    },
+    {
+      "title": "Now break it",
+      "text": "If you added a cache, look at the cache failure test. For 10 seconds, every read goes to the database. Does it have enough capacity on its own?"
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "id": "replicas-only",
+  "title": "Read replicas without a cache",
+  "role": "alternative",
+  "summary": "Four read replicas give the database enough capacity for every redirect, so no cache is needed.",
+  "explanation": [
+    "Reads are spread across four copies of the database. Together they can handle peak traffic.",
+    "There is no cache to warm up or lose, so two of the failure tests do not apply."
+  ],
+  "preferWhen": [
+    "The team wants fewer kinds of components to operate.",
+    "Requests are spread evenly over many links, so a cache would help less."
+  ],
+  "tradeoffs": [
+    "Every redirect uses the database, so growth means adding more replicas.",
+    "It costs more points than the cached design.",
+    "A replica can be slightly behind the primary, so a new link may not work at once."
+  ],
+  "notModelled": ["How far replicas fall behind under heavy writes."],
+  "design": {
+    "schema": "loadsketch/design@1",
+    "name": "Read replicas without a cache",
+    "nodes": [
+      {
+        "id": "users",
+        "kind": "client",
+        "label": "Users",
+        "pos": [0, 160]
+      },
+      {
+        "id": "lb",
+        "kind": "load_balancer",
+        "label": "Load balancer",
+        "pos": [240, 160]
+      },
+      {
+        "id": "api",
+        "kind": "service",
+        "label": "Link service",
+        "pos": [480, 160],
+        "params": {
+          "instances": 8,
+          "concurrency": 32,
+          "serviceMs": 5
+        }
+      },
+      {
+        "id": "db",
+        "kind": "database",
+        "label": "Link database",
+        "pos": [740, 160],
+        "params": {
+          "replicas": 4,
+          "connections": 20,
+          "readMs": 3,
+          "writeMs": 10
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "users",
+        "to": "lb"
+      },
+      {
+        "from": "lb",
+        "to": "api"
+      },
+      {
+        "from": "api",
+        "to": "db"
+      }
+    ]
+  }
+}

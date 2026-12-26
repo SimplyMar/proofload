@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "normal",
+  "version": "1.0.0",
+  "title": "Normal day",
+  "question": "Does the design meet its targets with average traffic?",
+  "run": {
+    "seed": 1,
+    "durationS": 30,
+    "warmupS": 5,
+    "rps": 10100,
+    "readRatio": 0.99,
+    "clientTimeoutMs": 1000
+  }
+}

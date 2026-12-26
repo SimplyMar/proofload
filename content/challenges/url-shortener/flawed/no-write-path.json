@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "id": "no-write-path",
+  "title": "New links are never saved",
+  "reason": "Only reads are connected to the database, so new links are lost.",
+  "expected": {
+    "failedRequirements": [],
+    "failedRules": ["writes-reach-database"]
+  },
+  "design": {
+    "schema": "loadsketch/design@1",
+    "name": "No write path",
+    "nodes": [
+      {
+        "id": "users",
+        "kind": "client",
+        "label": "Users",
+        "pos": [0, 160]
+      },
+      {
+        "id": "lb",
+        "kind": "load_balancer",
+        "label": "Load balancer",
+        "pos": [240, 160]
+      },
+      {
+        "id": "api",
+        "kind": "service",
+        "label": "Link service",
+        "pos": [480, 160],
+        "params": {
+          "instances": 8,
+          "concurrency": 32,
+          "serviceMs": 5
+        }
+      },
+      {
+        "id": "cache",
+        "kind": "cache",
+        "label": "Link cache",
+        "pos": [740, 40],
+        "params": {
+          "instances": 2,
+          "mode": "fixed",
+          "hitRatio": 0.9
+        }
+      },
+      {
+        "id": "db",
+        "kind": "database",
+        "label": "Link database",
+        "pos": [740, 280],
+        "params": {
+          "replicas": 2,
+          "connections": 20,
+          "readMs": 3,
+          "writeMs": 10
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "users",
+        "to": "lb"
+      },
+      {
+        "from": "lb",
+        "to": "api"
+      },
+      {
+        "from": "api",
+        "to": "cache"
+      },
+      {
+        "from": "api",
+        "to": "db",
+        "on": "read"
+      }
+    ]
+  }
+}
