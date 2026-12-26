@@ -1,0 +1,25 @@
+{
+  "repository": "https://github.com/minchenlee/loadsketch",
+  "commit": "b342deba1398772e2bedd3c0f8862fbe9095f808",
+  "version": "0.1.0",
+  "license": "MIT",
+  "retrieved": "2026-12-26",
+  "shims": [
+    "i18n/index.ts"
+  ],
+  "files": {
+    "engine/heap.ts": "7eb075b25a2beb4261308f7344b460401a0e5237f5aa204b5d6b9429979e2136",
+    "engine/histogram.ts": "99406ba6006e0135b7860f6a11ada58021df3873e744b1207a92d7c6004463ca",
+    "engine/index.ts": "71b6ebfa90059e58aa60b9ba427d0abc8978678445149d60072d4ee08ae52d73",
+    "engine/lru.ts": "248b724be7076d077ffc696208493d0113f54102c921997ec37e2638be96fbcf",
+    "engine/rng.ts": "530b9a4b086a9766fc7fb8dbe8a1ab683e507c43f7feab18488a267ab97a28e0",
+    "engine/scale.ts": "6dab63a265eb75173294787604df1e7435fdfa45d79be9d7554915ac3ab024b6",
+    "engine/sim.ts": "dab32e4dac721aebb7ce47bd464bc623d469993e9434a2a53d918f95216517c8",
+    "engine/text.ts": "674f783f73f457f6166396070e4538e1ee11d65e2ed71ca77aa814d61a3dcd03",
+    "engine/theory.ts": "623006a3239e12e92bbf1ada5fe62006ff91156be0adbd298a18f4e1630dee62",
+    "schema/design.ts": "f663584f1578cd807ca3e23ae990333174cc08939864877363da58e406f30ac1",
+    "schema/kinds.ts": "8d21613f4bfe0740927751462f90a7dfd1b05535af5dd07e0b4af462daecff8a",
+    "i18n/say.ts": "b0f77e79c8134d443df2c56ef21bdccfb1d1e47d2f7c3ef72fb90a413c63457e",
+    "LICENSE": "59fb4077012e9ff40d6d25396a3c028895472aa630cbbdafb7bdc053a67d7da0"
+  }
+}
