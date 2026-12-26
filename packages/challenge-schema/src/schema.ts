@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { reviewResponseSchema } from '@proofload/review-contracts';
 import {
   METRICS,
   architectureSchema,
@@ -204,6 +205,17 @@ export const flawedSchema = z.strictObject({
 });
 export type FlawedDesign = z.infer<typeof flawedSchema>;
 
+/** A written example that shows what a review looks like without an API key. */
+export const sampleReviewSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  /** The solution or flawed design that the example is about. */
+  design: idSchema,
+  note: text(300),
+  answers: z.record(z.string(), text(1000)),
+  review: reviewResponseSchema,
+});
+export type SampleReview = z.infer<typeof sampleReviewSchema>;
+
 export interface ChallengePackage {
   challenge: Challenge;
   rubric: Rubric;
@@ -211,4 +223,5 @@ export interface ChallengePackage {
   scenarios: ScenarioFile[];
   solutions: Solution[];
   flawed: FlawedDesign[];
+  sampleReview: SampleReview;
 }

@@ -4,6 +4,7 @@ import {
   flawedSchema,
   hintsSchema,
   rubricSchema,
+  sampleReviewSchema,
   scenarioSchema,
   solutionSchema,
   type ChallengePackage,
@@ -58,6 +59,7 @@ export function loadChallenge(files: Record<string, unknown>): LoadResult {
   const challenge = read('challenge.json', challengeSchema);
   const rubric = read('rubric.json', rubricSchema);
   const hints = read('hints.json', hintsSchema);
+  const sampleReview = read('sample-review.json', sampleReviewSchema);
   if (!challenge) return { ok: false, issues };
   const scenarios = readAll('scenarios', challenge.scenarios, scenarioSchema);
   const solutions = readAll('solutions', challenge.solutions, solutionSchema);
@@ -68,6 +70,7 @@ export function loadChallenge(files: Record<string, unknown>): LoadResult {
     'challenge.json',
     'rubric.json',
     'hints.json',
+    'sample-review.json',
     ...challenge.scenarios.map((id) => `scenarios/${id}.json`),
     ...challenge.solutions.map((id) => `solutions/${id}.json`),
     ...challenge.flawed.map((id) => `flawed/${id}.json`),
@@ -186,9 +189,21 @@ export function loadChallenge(files: Record<string, unknown>): LoadResult {
     });
   }
 
-  if (issues.length > 0 || !rubric || !hints) return { ok: false, issues };
+  if (sampleReview) {
+    const file = 'sample-review.json';
+    if (![...solutions, ...flawed].some((d) => d.id === sampleReview.design)) {
+      report(file, ['design'], `unknown design "${sampleReview.design}"`);
+    }
+    for (const id of Object.keys(sampleReview.answers)) {
+      if (!challenge.questions.some((q) => q.id === id)) {
+        report(file, ['answers', id], 'no question has this id');
+      }
+    }
+  }
+
+  if (issues.length > 0 || !rubric || !hints || !sampleReview) return { ok: false, issues };
   return {
     ok: true,
-    pack: { challenge, rubric, hints: hints.hints, scenarios, solutions, flawed },
+    pack: { challenge, rubric, hints: hints.hints, scenarios, solutions, flawed, sampleReview },
   };
 }

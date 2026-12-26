@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "design": "cache-only",
+  "note": "Written by the Proofload authors to show what a review looks like. It is about an example design, not yours, and no AI was used.",
+  "answers": {
+    "bottleneck": "The database. Every link that is not in the cache needs it. With the cache it is not busy on a normal day.",
+    "cache-failure": "If the cache goes down, redirects get a bit slower because they read from the database.",
+    "tradeoff": "A deleted link could still work while it is in the cache. We could give cached links a short lifetime."
+  },
+  "review": {
+    "summary": "You found the right component to protect, and the cache works well on a normal day. The weak point is what happens without it: the database is then too small for the traffic.",
+    "strengths": [
+      {
+        "title": "You protected the database",
+        "explanation": "You saw that every redirect depends on the database and put a cache in front of it. All requests succeed at peak.",
+        "evidenceRefs": ["answer:bottleneck", "req:success-peak:peak"]
+      }
+    ],
+    "findings": [
+      {
+        "title": "A cache failure becomes a system failure",
+        "category": "availability",
+        "severity": "critical",
+        "explanation": "You expected redirects to get a bit slower. In the test, many of them failed. While the cache is down, every read goes to the database, and it cannot take the full load.",
+        "evidenceRefs": ["req:survive-cache-problems:cache-down", "answer:cache-failure"],
+        "affectedComponentIds": ["db", "cache"],
+        "suggestedImprovement": "Give the database more capacity for reads, then run the cache failure test again. Watch how busy the database gets.",
+        "tradeoff": "The extra capacity sits mostly unused on a normal day. You are paying for it as insurance.",
+        "confidence": "high"
+      },
+      {
+        "title": "An empty cache is a risk at peak",
+        "category": "capacity",
+        "severity": "high",
+        "explanation": "After a restart, the cache has to fill up again. At peak traffic, that sends more reads to the database than it can handle.",
+        "evidenceRefs": ["req:survive-cache-problems:cache-cold"],
+        "affectedComponentIds": ["db"],
+        "suggestedImprovement": null,
+        "tradeoff": null,
+        "confidence": "high"
+      }
+    ],
+    "rubricAssessments": [
+      {
+        "rubricItemId": "capacity",
+        "status": "partially_addressed",
+        "explanation": "You named the right component. Add a number from your test to support it.",
+        "evidenceRefs": ["answer:bottleneck"]
+      },
+      {
+        "rubricItemId": "failure",
+        "status": "partially_addressed",
+        "explanation": "You described where the reads go, but not whether the database can handle them.",
+        "evidenceRefs": ["answer:cache-failure", "req:survive-cache-problems:cache-down"]
+      },
+      {
+        "rubricItemId": "freshness",
+        "status": "addressed",
+        "explanation": "You noticed that deleted links can live on in the cache and suggested a sensible limit.",
+        "evidenceRefs": ["answer:tradeoff"]
+      },
+      {
+        "rubricItemId": "tradeoffs",
+        "status": "not_addressed",
+        "explanation": "You did not compare your design with another option, such as adding read replicas and no cache.",
+        "evidenceRefs": ["answer:tradeoff"]
+      }
+    ],
+    "nextExperiment": "Add read replicas to the database and run all four tests again.",
+    "nextQuestion": "If you had to remove either the cache or the replicas, which would you keep, and why?"
+  }
+}

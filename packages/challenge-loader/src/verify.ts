@@ -1,6 +1,13 @@
 import type { ChallengePackage } from '@proofload/challenge-schema';
 import type { Architecture, SimulationEvidence } from '@proofload/domain';
-import { evaluateOutcome, runRules, type Outcome, type RuleResult } from '@proofload/evaluator';
+import {
+  buildEvidenceRegistry,
+  evaluateOutcome,
+  runRules,
+  type Outcome,
+  type RuleResult,
+} from '@proofload/evaluator';
+import { validateReview } from '@proofload/review-contracts';
 import { runScenario, scenarioApplies } from '@proofload/simulator-adapter';
 import type { ContentIssue } from './load.ts';
 
@@ -89,6 +96,25 @@ export async function verifyOutcomes(
         surprising.length ? `also failed: ${surprising.join(', ')}` : '',
       ].filter(Boolean);
       issues.push({ file: `flawed/${f.id}.json`, pointer: '/expected', message: parts.join('; ') });
+    }
+  }
+  // The example must meet the same standard as a real review.
+  const { sampleReview } = pack;
+  const about = evaluations.find((e) => e.id === sampleReview.design);
+  const example = [...pack.solutions, ...pack.flawed].find((d) => d.id === sampleReview.design);
+  if (about && example) {
+    const { removed } = validateReview(sampleReview.review, {
+      evidence: buildEvidenceRegistry({
+        pack,
+        design: example.design,
+        answers: sampleReview.answers,
+        ...about.evaluation,
+      }),
+      componentIds: example.design.nodes.map((n) => n.id),
+      contextText: [...pack.challenge.brief, ...pack.challenge.assumptions].join(' '),
+    });
+    for (const { where, reason } of removed) {
+      issues.push({ file: 'sample-review.json', pointer: `/review/${where}`, message: reason });
     }
   }
   return { issues, evaluations };

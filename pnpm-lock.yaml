@@ -59,6 +59,9 @@ importers:
       '@proofload/evaluator':
         specifier: workspace:*
         version: link:../evaluator
+      '@proofload/review-contracts':
+        specifier: workspace:*
+        version: link:../review-contracts
       '@proofload/simulator-adapter':
         specifier: workspace:*
         version: link:../simulator-adapter
@@ -71,6 +74,9 @@ importers:
       '@proofload/domain':
         specifier: workspace:*
         version: link:../domain
+      '@proofload/review-contracts':
+        specifier: workspace:*
+        version: link:../review-contracts
       zod:
         specifier: 4.6.7
         version: 4.6.7
