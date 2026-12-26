@@ -16,14 +16,20 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "dev": "pnpm --filter @proofload/web dev",
+    "build": "pnpm --filter @proofload/web build",
+    "preview": "pnpm --filter @proofload/web preview",
     "typecheck": "tsc --noEmit -p .",
     "lint": "oxlint --deny-warnings",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "challenges:validate": "node scripts/validate-challenges.ts"
+    "challenges:validate": "node scripts/validate-challenges.ts",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
     "@types/node": "24.10.1",
     "fake-indexeddb": "6.2.9",
     "oxlint": "1.99.0",
