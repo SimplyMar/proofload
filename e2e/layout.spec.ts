@@ -1,0 +1,59 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { CHALLENGE, answerQuestions, runTests, step } from './helpers.ts';
+
+async function check(page: Page, where: string) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  const summary = violations.map(
+    (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`,
+  );
+  expect(summary, `accessibility on ${where}`).toEqual([]);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, `sideways scroll on ${where}`).toBeLessThanOrEqual(0);
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`every screen is accessible and fits, ${colorScheme}`, async ({ page }, info) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    const shot = (name: string) =>
+      process.env.SHOTS
+        ? page.screenshot({
+            path: `${process.env.SHOTS}/${info.project.name}-${colorScheme}-${name}.png`,
+          })
+        : undefined;
+
+    await page.goto('');
+    await check(page, 'home');
+    await shot('home');
+    await page.goto(CHALLENGE);
+    await expect(page.locator('.react-flow__node')).toHaveCount(4);
+    await check(page, 'brief');
+    await shot('brief');
+    await step(page, 'Build');
+    await page.locator('.react-flow__node').filter({ hasText: 'Link service' }).click();
+    await check(page, 'build');
+    await shot('build');
+    await runTests(page);
+    await check(page, 'test');
+    await shot('test');
+    await answerQuestions(page);
+    await check(page, 'explain');
+    await step(page, 'Review');
+    await page.getByRole('button', { name: 'See an example review' }).click();
+    await check(page, 'review');
+    await shot('review');
+    expect(errors).toEqual([]);
+  });
+}
+
+test('unknown pages explain themselves', async ({ page }) => {
+  await page.goto('challenges/nope/');
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+});
